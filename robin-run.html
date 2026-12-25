@@ -1,0 +1,180 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#0b4f8a">
+<title>Prince cars drive</title>
+<meta name="claude:search" content="A sky blue top-down running game. Pick a boy or girl runner, jump over or dodge traffic, collect coins and try to beat your best distance. Works with touch buttons or a keyboard.">
+<style>
+*{box-sizing:border-box}html,body{margin:0;width:100%;height:100%;overflow:hidden;background:#08111f;color:#fff;font-family:system-ui,Segoe UI,Arial,sans-serif;touch-action:none}
+#game{display:block;width:100vw;height:100vh;background:#101c29}
+.panel{position:fixed;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;padding:22px;background:linear-gradient(160deg,rgba(14,116,190,.96),rgba(8,60,120,.95));text-align:center}
+h1{font-size:clamp(38px,9vw,68px);line-height:1;margin:0 0 10px;letter-spacing:-2px;text-transform:uppercase;text-shadow:0 5px 24px #00aaff66}
+.byline{font-size:12px;letter-spacing:2px;color:#a9bfd2;margin-bottom:28px}
+.sub{color:#c4d3df;max-width:430px;margin:0 0 22px}
+.cars{display:flex;gap:10px;flex-wrap:wrap;justify-content:center;margin:8px 0 22px}
+.carChoice{border:1px solid #3a5368;background:#0d5c9c;color:white;border-radius:14px;padding:12px 15px;min-width:105px;font-weight:700}
+.carChoice.selected{border:2px solid #fff;background:#1597d6;box-shadow:0 0 18px #19bfff55}
+button{font:inherit;cursor:pointer;touch-action: manipulation}
+#start{border:0;border-radius:14px;padding:14px 42px;background:linear-gradient(90deg,#bdeaff,#6fd0ff);color:#00121c;font-size:18px;font-weight:900;box-shadow:0 8px 25px #00b9d455}
+.small{font-size:12px;color:#8ea7ba;margin-top:14px}
+#hud{position:fixed;top:calc(12px + env(safe-area-inset-top,0px));left:12px;right:12px;display:none;justify-content:space-between;align-items:flex-start;pointer-events:none}
+.hudbox{background:#071421cc;border:1px solid #4a687b88;border-radius:12px;padding:8px 12px;font-weight:800}
+#controls{position:fixed;bottom:calc(18px + env(safe-area-inset-bottom,0px));left:0;right:0;display:none;justify-content:space-between;padding:0 10px;pointer-events:none}
+.controlGroup{display:flex;gap:8px;pointer-events:auto}
+.ctrl{width:60px;height:60px;border-radius:50%;border:2px solid #d5f4ff99;background:#0b5f9ecc;color:white;font-size:22px;font-weight:900;box-shadow:0 4px 16px #0008;user-select:none}
+.ctrl:active{background:#087eae}
+#pause{position:fixed;right:14px;top:calc(72px + env(safe-area-inset-top,0px));display:none;border:1px solid #8bb4c7;background:#10283dcc;color:white;border-radius:10px;padding:8px 12px}
+#finish{display:none}
+@media(min-width:800px){.ctrl{width:74px;height:74px}}
+</style>
+</head>
+<body>
+<canvas id="game"></canvas>
+<div id="menu" class="panel">
+  <h1>Robin run</h1>
+  <div class="byline">Created by Mr.Robin</div>
+  <p class="sub">Choose your runner. Dodge cars and bikes, collect coins and beat your high score!</p>
+  <div class="cars">
+    <button class="carChoice selected" data-car="Boy">👦 BOY</button>
+    <button class="carChoice" data-car="Girl">👧 GIRL</button>
+  </div>
+  <button id="start">START RUN</button>
+  <div class="small">Mobile: use the on-screen controls · Computer: arrow keys / WASD, Space = jump</div>
+</div>
+<div id="hud"><div class="hudbox" id="carLabel">BOY</div><div class="hudbox" id="score">DISTANCE 0 m</div></div>
+<button id="pause">Ⅱ Pause</button>
+<div id="controls">
+  <div class="controlGroup">
+    <button class="ctrl" data-key="left" aria-label="Steer left">◀</button>
+    <button class="ctrl" data-key="right" aria-label="Steer right">▶</button>
+  </div>
+  <div class="controlGroup">
+    <button class="ctrl" data-key="jump" aria-label="Jump" style="font-size:13px">JUMP</button>
+    <button class="ctrl" data-key="brake" aria-label="Brake">▼</button>
+    <button class="ctrl" data-key="gas" aria-label="Accelerate">▲</button>
+  </div>
+</div>
+<div id="finish" class="panel">
+  <h1>Game over!</h1><p id="finalScore" class="sub"></p>
+  <button id="again">RUN AGAIN</button>
+  <div class="small">Robin run · Created by Mr.Robin</div>
+</div>
+<script>
+(()=>{
+const canvas=document.getElementById('game'),ctx=canvas.getContext('2d');
+let W=0,H=0,dpr=1,mode='menu',car='Boy',x=0,speed=0,dist=0,best=0,roadOffset=0,traffic=[],coins=[],score=0,spawn=0,last=0,jumpT=0;
+try{best=+localStorage.getItem('pcd-best')||0}catch(e){}
+const keys={jump:false,left:false,right:false,gas:false,brake:false};
+function disc(x,y,r,c){ctx.fillStyle=c;ctx.beginPath();ctx.arc(x,y,r,0,Math.PI*2);ctx.fill();}
+function drawRunner(cx,cy){
+ const s=Math.sin(roadOffset/18)*11,girl=car==='Girl';
+ const h=jumpT>0?Math.sin(Math.PI*jumpT/45):0;
+ disc(cx,cy+6,22-h*8,'#0004');
+ ctx.save();ctx.translate(cx,cy-h*45);ctx.scale(1+h*.35,1+h*.35);
+ rounded(-11,8+s,8,22,4,'#22304a');rounded(3,8-s,8,22,4,'#22304a');
+ rounded(-22,-6-s,7,21,4,'#f1c09a');rounded(15,-6+s,7,21,4,'#f1c09a');
+ rounded(-15,-10,30,26,10,girl?'#ff5fa2':'#1e90ff');
+ if(girl)rounded(-6,-12,12,32,6,'#3b2116');
+ disc(0,-18,13,'#f1c09a');disc(0,girl?-18:-20,girl?13:11,girl?'#3b2116':'#161616');
+ ctx.restore();
+}
+function drawBike(cx,cy,color){
+ ctx.save();ctx.translate(cx,cy);
+ rounded(-5,-30,10,20,5,'#090d12');rounded(-5,14,10,20,5,'#090d12');
+ rounded(-9,-14,18,32,8,color);rounded(-18,-13,36,5,2,'#cfd8df');
+ disc(0,2,10,'#222b36');
+ ctx.restore();
+}
+function resize(){dpr=Math.min(devicePixelRatio||1,2);W=innerWidth;H=innerHeight;canvas.width=W*dpr;canvas.height=H*dpr;ctx.setTransform(dpr,0,0,dpr,0,0);if(!x)x=W/2;}
+addEventListener('resize',resize);resize();
+function rounded(x,y,w,h,r,color){ctx.fillStyle=color;ctx.beginPath();ctx.roundRect(x,y,w,h,r);ctx.fill();}
+function drawCar(cx,cy,color,scale=1,player=false,name=''){
+ ctx.save();ctx.translate(cx,cy);ctx.scale(scale,scale);
+ // wheels
+ rounded(-22,-25,9,27,4,'#090d12');rounded(13,-25,9,27,4,'#090d12');rounded(-22,4,9,27,4,'#090d12');rounded(13,4,9,27,4,'#090d12');
+ rounded(-17,-31,34,68,9,color);
+ rounded(-13,-20,26,20,5,'#172d3c');
+ rounded(-13,7,26,16,4,'#243e50');
+ ctx.fillStyle='#dff8ff';ctx.fillRect(-12,-28,7,4);ctx.fillRect(5,-28,7,4);
+ ctx.fillStyle='#ff4b42';ctx.fillRect(-12,32,7,4);ctx.fillRect(5,32,7,4);
+ if(player){ctx.strokeStyle='#ffffff';ctx.lineWidth=2;ctx.strokeRect(-18,-32,36,70);}
+ ctx.restore();
+}
+function road(){
+ ctx.fillStyle='#87ceeb';ctx.fillRect(0,0,W,H);
+ // roadside dashes / trees
+ for(let y=-60+(roadOffset%120);y<H+60;y+=120){
+  for(let side of [W*.12,W*.88]){
+   ctx.fillStyle='#d9f2ff';ctx.beginPath();ctx.arc(side,y,17,0,Math.PI*2);ctx.fill();
+   ctx.fillStyle='#ffffff';ctx.beginPath();ctx.arc(side-5,y-5,12,0,Math.PI*2);ctx.fill();
+  }
+ }
+ const rw=Math.min(W*.72,520),rx=(W-rw)/2;
+ const lv=Math.floor(dist/1000),deck=['#1e5fd0','#c3d0dc','#c62f36','#e0569a','#23915a','#e07b1f','#7a48c4','#b89412'][(lv+7)%8];
+ if(lv){
+  const [bg,icon]=[['#0a5c8f','⛵'],['#dbeefa','🏔️'],['#7a2e1d','🌋'],['#f6b8d0','🌸'],['#1f5b33','🌲'],['#e8c27a','🌵'],['#1b1440','🏙️'],['#6fae5a','🏰']][(lv+7)%8];
+  ctx.fillStyle=bg;ctx.fillRect(0,0,W,H);
+  const side=(W-Math.min(W*.72,520))/2;
+  ctx.font=Math.max(24,Math.min(side-14,70))+'px sans-serif';ctx.textAlign='center';ctx.fillStyle='#000';
+  for(let y=-60+(roadOffset%130);y<H+80;y+=130){ctx.fillText(icon,(side-10)/2,y);ctx.fillText(icon,W-(side-10)/2,y+65);}
+  ctx.fillStyle='#0006';ctx.fillRect(rx-4,0,rw+28,H);
+ }
+ ctx.fillStyle=lv?deck:'#2f6690';ctx.fillRect(rx,0,rw,H);
+ ctx.fillStyle='#f2f0d6';ctx.fillRect(rx+7,0,4,H);ctx.fillRect(rx+rw-11,0,4,H);
+ ctx.fillStyle='#d6d9dc';ctx.fillRect(rx+rw/3,0,2,H);ctx.fillRect(rx+2*rw/3,0,2,H);
+ for(let y=-70+(roadOffset%90);y<H;y+=90){ctx.fillStyle='#f7f4df';ctx.fillRect(W/2-3,y,6,42);}
+ if(lv)for(const e of [rx-10,rx+rw]){
+  ctx.fillStyle=deck;ctx.fillRect(e,0,10,H);
+  ctx.fillStyle='#ffffff';ctx.fillRect(e+3,0,4,H);
+  for(let y=-80+(roadOffset%80);y<H+20;y+=80){ctx.fillStyle='#17202b';ctx.fillRect(e-3,y,16,16);ctx.fillStyle=deck;ctx.fillRect(e,y+3,10,10);}
+ }
+ return {rx,rw};
+}
+function draw(){
+ const r=road();
+ traffic.forEach(t=>t.bike?drawBike(t.x,t.y,t.color):drawCar(t.x,t.y,t.color,.78));
+ drawRunner(x,H*.76);
+ for(const c of coins){ctx.fillStyle='#ffd23f';ctx.beginPath();ctx.arc(c.x,c.y,13,0,Math.PI*2);ctx.fill();ctx.strokeStyle='#a87800';ctx.lineWidth=3;ctx.stroke();}
+}
+function spawnTraffic(r){
+ const laneW=r.rw/3,lane=Math.floor(Math.random()*3);
+ traffic.push({x:r.rx+laneW*(lane+.5),y:-70,bike:Math.random()<.4,color:['#39b6ed','#ef5c50','#b28be8','#eeeeee'][Math.floor(Math.random()*4)]});
+ if(Math.random()<.6)coins.push({x:r.rx+laneW*((lane+1+Math.floor(Math.random()*2))%3+.5),y:-70});
+}
+function loop(ts){
+ if(!last)last=ts;let dt=Math.min((ts-last)/16.67,2);last=ts;
+ if(mode==='playing'){
+  const r={rx:(W-Math.min(W*.72,520))/2,rw:Math.min(W*.72,520)};
+  const boost=Math.min(dist/1000,6);const target=(keys.gas?5.5:keys.brake?1.8:3.5)+boost*.4;
+  if(jumpT>0)jumpT-=dt;else if(keys.jump)jumpT=45;keys.jump=false;
+  speed+=(target-speed)*.035*dt;
+  if(keys.left)x-=3.8*dt;if(keys.right)x+=3.8*dt;
+  x=Math.max(r.rx+35,Math.min(r.rx+r.rw-35,x));
+  roadOffset+=speed*dt*2.2;dist+=speed*dt*.55;
+  spawn-=dt;if(spawn<=0){spawnTraffic(r);spawn= Math.max(28,70-speed*3)+Math.random()*35;}
+  traffic.forEach(t=>t.y+=speed*dt*1.8);traffic=traffic.filter(t=>t.y<H+90);
+  coins.forEach(c=>c.y+=speed*dt*2.2);coins=coins.filter(c=>{if(Math.abs(c.x-x)<30&&Math.abs(c.y-H*.76)<44){score++;return false;}return c.y<H+30;});
+  for(const t of traffic){if(jumpT<=0&&Math.abs(t.x-x)<(t.bike?28:34)&&Math.abs(t.y-H*.76)<48){mode='over';best=Math.max(best,Math.floor(dist));try{localStorage.setItem('pcd-best',best)}catch(e){}document.getElementById('finalScore').textContent='You drove '+Math.floor(dist)+' m and got '+score+' coins. High score: '+best+' m';document.getElementById('finish').style.display='flex';document.getElementById('controls').style.display='none';document.getElementById('pause').style.display='none';}}
+  document.getElementById('score').textContent='DISTANCE '+Math.floor(dist)+' m · COINS '+score+' · HIGH '+Math.max(best,Math.floor(dist))+' m';
+ }
+ ctx.clearRect(0,0,W,H);draw();
+ requestAnimationFrame(loop);
+}
+function start(){mode='playing';x=W/2;speed=3;jumpT=0;keys.jump=false;dist=0;traffic=[];coins=[];score=0;keys.left=keys.right=keys.gas=keys.brake=false;document.getElementById('pause').textContent='Ⅱ Pause';spawn=40;roadOffset=0;document.getElementById('menu').style.display='none';document.getElementById('finish').style.display='none';document.getElementById('hud').style.display='flex';document.getElementById('controls').style.display='flex';document.getElementById('pause').style.display='block';document.getElementById('carLabel').textContent=car.toUpperCase();}
+document.querySelectorAll('.carChoice').forEach(b=>b.addEventListener('click',()=>{document.querySelectorAll('.carChoice').forEach(x=>x.classList.remove('selected'));b.classList.add('selected');car=b.dataset.car;}));
+document.getElementById('start').onclick=start;document.getElementById('again').onclick=start;
+document.getElementById('pause').onclick=()=>{if(mode==='playing'){mode='paused';document.getElementById('pause').textContent='▶ Resume';}else if(mode==='paused'){mode='playing';document.getElementById('pause').textContent='Ⅱ Pause';}};
+document.querySelectorAll('.ctrl').forEach(b=>{
+ const k=b.dataset.key;
+ const on=e=>{e.preventDefault();keys[k]=true;};const off=e=>{e.preventDefault();keys[k]=false;};
+ b.addEventListener('pointerdown',on);b.addEventListener('pointerup',off);b.addEventListener('pointerleave',off);b.addEventListener('pointercancel',off);
+});
+addEventListener('keydown',e=>{if(['ArrowLeft','a','A'].includes(e.key))keys.left=true;if(['ArrowRight','d','D'].includes(e.key))keys.right=true;if(['ArrowUp','w','W'].includes(e.key))keys.gas=true;if(['ArrowDown','s','S'].includes(e.key))keys.brake=true;});
+addEventListener('keydown',e=>{if(e.code==='Space'&&mode==='playing'){e.preventDefault();keys.jump=true;}});
+addEventListener('keyup',e=>{if(['ArrowLeft','a','A'].includes(e.key))keys.left=false;if(['ArrowRight','d','D'].includes(e.key))keys.right=false;if(['ArrowUp','w','W'].includes(e.key))keys.gas=false;if(['ArrowDown','s','S'].includes(e.key))keys.brake=false;});
+requestAnimationFrame(loop);
+})();
+</script>
+</body></html>
